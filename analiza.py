@@ -1603,3 +1603,60 @@ def priprema_dodatnih_12_varijabli(df):
         ] = 0
 
     return podaci
+
+#zadatak 2
+
+def analiza_identifikatora(df, varijabla):
+    s = df[varijabla]
+
+    return pd.Series({
+        "Ukupan broj zapisa": len(s),
+        "Tip podataka": str(s.dtype),
+        "Broj nedostajucih vrijednosti": s.isna().sum(),
+        "Broj jedinstvenih vrijednosti": s.nunique(),
+        "Broj ponovljenih vrijednosti": s.notna().sum() - s.nunique(),
+        "Udio jedinstvenih vrijednosti (%)": round(
+            s.nunique() / len(s) * 100, 2
+        )
+    })
+
+def analiza_kategorijske_varijable(df, varijabla):
+    broj = df[varijabla].value_counts(dropna=False).sort_index()
+    postotak = (broj / len(df) * 100).round(2)
+
+    return pd.DataFrame({
+        "Broj zapisa": broj,
+        "Postotak (%)": postotak
+    })
+
+from scipy.stats import chi2_contingency
+
+def cramers_v(x, y):
+    tabela = pd.crosstab(x, y)
+    chi2 = chi2_contingency(tabela, correction=False)[0]
+    n = tabela.to_numpy().sum()
+    r, k = tabela.shape
+
+    if n == 0 or min(r - 1, k - 1) == 0:
+        return np.nan
+
+    return np.sqrt(chi2 / (n * min(r - 1, k - 1)))
+
+def priprema_broja_dana(s):
+    s = s.replace(88, 0)
+    return s.where(s.between(0, 30))
+
+
+def analiza_numericke_varijable(s):
+    rezultati = s.describe()
+    rezultati["Nedostajuce vrijednosti"] = s.isna().sum()
+    rezultati["Asimetrija"] = s.skew()
+    return rezultati.round(2)
+
+
+def spearman_povezanost(podaci, ciljna):
+    return (
+        podaci.corr(method="spearman")[ciljna]
+        .drop(ciljna)
+        .sort_values(key=abs, ascending=False)
+    )
