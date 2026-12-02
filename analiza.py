@@ -1660,3 +1660,146 @@ def spearman_povezanost(podaci, ciljna):
         .drop(ciljna)
         .sort_values(key=abs, ascending=False)
     )
+
+
+#zad3
+# zadatak 3
+
+def odabir_ulaznih_varijabli():
+    grupe = {
+        "G1": [
+            "ACEDEPRS", "ACEDRINK", "ACEDRUGS",
+            "ACEPRISN", "ACEDIVRC", "ACEPUNCH",
+            "ACEHURT1", "ACESWEAR", "ACETOUCH",
+            "ACETTHEM", "ACEHVSEX"
+        ],
+        "G2": ["SEXVAR", "_AGE80"],
+        "G3": ["EDUCA", "INCOME2"]
+    }
+
+    return grupe
+
+
+def priprema_podataka_z3(df):
+    grupe = odabir_ulaznih_varijabli()
+
+    ace_varijable = grupe["G1"]
+
+    ulazne = (
+        grupe["G1"] +
+        grupe["G2"] +
+        grupe["G3"]
+    )
+
+    podaci = df[ulazne + ["ADDEPEV3"]].copy()
+
+    podaci = podaci[
+        podaci["ADDEPEV3"].isin([1, 2])
+    ].copy()
+
+    for kolona in ace_varijable:
+        dozvoljene = (
+            [1, 2, 8] if kolona == "ACEDIVRC"
+            else [1, 2] if kolona in ace_varijable[:4]
+            else [1, 2, 3]
+        )
+
+        podaci[kolona] = podaci[kolona].where(
+            podaci[kolona].isin(dozvoljene)
+        )
+
+    return podaci.dropna(
+        subset=ace_varijable
+    ).copy()
+
+
+def oblikovanje_znacajki_z3(df):
+    podaci = df.copy()
+
+    ace_varijable = odabir_ulaznih_varijabli()["G1"]
+
+    ace_binarne = pd.DataFrame(index=podaci.index)
+
+    for kolona in ace_varijable[:5]:
+        ace_binarne[kolona] = podaci[kolona].map({
+            1: 1,
+            2: 0,
+            8: 0
+        })
+
+    for kolona in ace_varijable[5:]:
+        ace_binarne[kolona] = podaci[kolona].map({
+            1: 0,
+            2: 1,
+            3: 1
+        })
+
+    podaci["PORODICNI_PROBLEMI"] = (
+        ace_binarne[ace_varijable[:6]].sum(axis=1)
+    )
+
+    seksualno_zlostavljanje = ace_binarne[
+        ["ACETOUCH", "ACETTHEM", "ACEHVSEX"]
+    ].max(axis=1)
+
+    podaci["ZLOSTAVLJANJE"] = (
+        ace_binarne["ACEHURT1"] +
+        ace_binarne["ACESWEAR"] +
+        seksualno_zlostavljanje
+    )
+
+    podaci["ACE_SCORE"] = (
+        podaci["PORODICNI_PROBLEMI"] +
+        podaci["ZLOSTAVLJANJE"]
+    )
+
+    podaci["ACE_GRUPA"] = pd.cut(
+        podaci["ACE_SCORE"],
+        bins=[-1, 0, 1, 3, 9],
+        labels=["0", "1", "2-3", "4+"]
+    )
+
+    return podaci
+
+
+def tabela_ace_grupa(df):
+    tabela = pd.crosstab(
+        df["ACE_GRUPA"],
+        df["ADDEPEV3"]
+    ).reindex(columns=[1, 2], fill_value=0)
+
+    tabela.columns = ["Da", "Ne"]
+
+    tabela["Ukupno"] = tabela["Da"] + tabela["Ne"]
+
+    tabela["Depresija (%)"] = (
+        tabela["Da"] / tabela["Ukupno"] * 100
+    ).round(2)
+
+    return tabela
+
+
+def grafikon_ace_grupa(tabela):
+    plt.figure(figsize=(8, 5))
+
+    plt.bar(
+        tabela.index.astype(str),
+        tabela["Depresija (%)"],
+        color="steelblue"
+    )
+
+    plt.xlabel("Broj negativnih iskustava")
+    plt.ylabel("Prijavljena dijagnoza depresije (%)")
+    plt.title("Prijavljena depresija prema ACE grupama")
+    plt.ylim(0, 100)
+
+    for i, vrijednost in enumerate(tabela["Depresija (%)"]):
+        plt.text(
+            i,
+            vrijednost + 1,
+            f"{vrijednost:.2f}%",
+            ha="center"
+        )
+
+    plt.tight_layout()
+    plt.show()
